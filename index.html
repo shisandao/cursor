@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Bounce Rush - 弹跳冲刺</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100%;
+            max-width: 480px;
+            aspect-ratio: 9/16;
+            max-height: 100vh;
+        }
+
+        #gameCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 200, 255, 0.3);
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.85);
+            border-radius: 8px;
+            color: white;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .title {
+            font-size: 2.5em;
+            font-weight: bold;
+            background: linear-gradient(45deg, #00d9ff, #00ff88);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            margin-bottom: 20px;
+            text-shadow: 0 0 20px rgba(0, 217, 255, 0.5);
+        }
+
+        .subtitle {
+            font-size: 1em;
+            color: #aaa;
+            margin-bottom: 30px;
+        }
+
+        .btn {
+            padding: 15px 50px;
+            font-size: 1.2em;
+            font-weight: bold;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin: 10px;
+        }
+
+        .btn-start {
+            background: linear-gradient(45deg, #00d9ff, #00ff88);
+            color: #1a1a2e;
+        }
+
+        .btn-start:hover {
+            transform: scale(1.1);
+            box-shadow: 0 0 30px rgba(0, 217, 255, 0.6);
+        }
+
+        .score-display {
+            font-size: 1.5em;
+            margin: 15px 0;
+        }
+
+        .score-label {
+            color: #aaa;
+            font-size: 0.8em;
+        }
+
+        .score-value {
+            color: #00ff88;
+            font-weight: bold;
+        }
+
+        .highscore-value {
+            color: #ffd700;
+        }
+
+        .controls-hint {
+            font-size: 0.9em;
+            color: #666;
+            margin-top: 20px;
+        }
+
+        .game-over-title {
+            font-size: 2em;
+            color: #ff4757;
+            margin-bottom: 10px;
+        }
+
+        #scoreUI {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            color: white;
+            font-size: 1.2em;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            pointer-events: none;
+        }
+
+        .mobile-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            pointer-events: none;
+        }
+
+        .mobile-btn {
+            width: 80px;
+            height: 80px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 2em;
+            color: rgba(255, 255, 255, 0.5);
+            pointer-events: auto;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .mobile-btn:active {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        @media (min-width: 768px) {
+            .mobile-controls {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- 游戏中的分数UI -->
+        <div id="scoreUI" class="hidden">
+            <div>分数: <span id="currentScore">0</span></div>
+            <div>最高: <span id="highScoreDisplay">0</span></div>
+        </div>
+
+        <!-- 开始界面 -->
+        <div id="startScreen" class="overlay">
+            <div class="title">🚀 Bounce Rush</div>
+            <div class="subtitle">弹跳冲刺</div>
+            <p style="color: #888; margin-bottom: 20px; max-width: 280px;">
+                控制小球左右移动，在上升的平台间跳跃<br>
+                躲避红色平台，收集金币！
+            </p>
+            <button class="btn btn-start" onclick="game.start()">开始游戏</button>
+            <div class="controls-hint">
+                PC: ← → 或 A/D 移动<br>
+                手机: 点击屏幕左/右
+            </div>
+        </div>
+
+        <!-- 结束界面 -->
+        <div id="gameOverScreen" class="overlay hidden">
+            <div class="game-over-title">💥 游戏结束</div>
+            <div class="score-display">
+                <div class="score-label">本次得分</div>
+                <div class="score-value" id="finalScore">0</div>
+            </div>
+            <div class="score-display">
+                <div class="score-label">最高分</div>
+                <div class="highscore-value" id="finalHighScore">0</div>
+            </div>
+            <button class="btn btn-start" onclick="game.start()">再来一次</button>
+        </div>
+
+        <!-- 移动端虚拟按钮 -->
+        <div class="mobile-controls hidden" id="mobileControls">
+            <div class="mobile-btn" id="leftBtn">◀</div>
+            <div class="mobile-btn" id="rightBtn">▶</div>
+        </div>
+    </div>
+
+    <!-- CrazyGames SDK 预留 -->
+    <script>
+        // CrazyGames SDK 集成预留接口
+        const CrazyGamesSDK = {
+            initialized: false,
+            
+            init: function() {
+                // 实际部署时替换为 CrazyGames SDK 初始化
+                console.log('[CrazyGames SDK] 初始化预留');
+                this.initialized = true;
+            },
+            
+            // 游戏开始事件
+            gameplayStart: function() {
+                console.log('[CrazyGames SDK] gameplayStart');
+                // window.CrazyGames?.SDK?.game?.gameplayStart();
+            },
+            
+            // 游戏结束事件
+            gameplayStop: function() {
+                console.log('[CrazyGames SDK] gameplayStop');
+                // window.CrazyGames?.SDK?.game?.gameplayStop();
+            },
+            
+            // 显示广告
+            showAd: function(callback) {
+                console.log('[CrazyGames SDK] 广告预留');
+                // 模拟广告播放
+                if (callback) setTimeout(callback, 100);
+            },
+            
+            // 提交分数到排行榜
+            submitScore: function(score) {
+                console.log('[CrazyGames SDK] 提交分数:', score);
+                // window.CrazyGames?.SDK?.game?.submitScore(score);
+            }
+        };
+    </script>
+
+    <script>
+        // ============== 游戏核心代码 ==============
+        
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('gameContainer');
+        
+        // 设置画布尺寸
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            canvas.width = rect.width * window.devicePixelRatio;
+            canvas.height = rect.height * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+        
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        // 游戏常量
+        const GAME_CONFIG = {
+            BALL_RADIUS: 15,
+            BALL_COLOR: '#00d9ff',
+            GRAVITY: 0.4,
+            BOUNCE_FORCE: -12,
+            SUPER_BOUNCE_FORCE: -18,
+            MOVE_SPEED: 6,
+            PLATFORM_HEIGHT: 15,
+            PLATFORM_MIN_WIDTH: 60,
+            PLATFORM_MAX_WIDTH: 120,
+            PLATFORM_SPAWN_INTERVAL: 80,
+            INITIAL_SCROLL_SPEED: 1,
+            MAX_SCROLL_SPEED: 4,
+            SPEED_INCREASE_RATE: 0.0005,
+            COIN_RADIUS: 12,
+            COIN_SCORE: 10,
+            SPIKE_HEIGHT: 20
+        };
+
+        // 平台类型
+        const PLATFORM_TYPES = {
+            NORMAL: { color: '#00ff88', name: 'normal' },
+            DANGER: { color: '#ff4757', name: 'danger' },
+            SUPER: { color: '#ffd700', name: 'super' }
+        };
+
+        // 游戏状态
+        class Game {
+            constructor() {
+                this.reset();
+                this.highScore = parseInt(localStorage.getItem('bounceRushHighScore')) || 0;
+                this.updateHighScoreDisplay();
+                this.keys = { left: false, right: false };
+                this.touchLeft = false;
+                this.touchRight = false;
+                this.lastTime = 0;
+                this.deltaTime = 0;
+                
+                this.setupInputHandlers();
+                CrazyGamesSDK.init();
+            }
+
+            reset() {
+                const gameWidth = container.getBoundingClientRect().width;
+                const gameHeight = container.getBoundingClientRect().height;
+                
+                this.width = gameWidth;
+                this.height = gameHeight;
+                this.ball = {
+                    x: gameWidth / 2,
+                    y: gameHeight - 100,
+                    vx: 0,
+                    vy: 0,
+                    radius: GAME_CONFIG.BALL_RADIUS
+                };
+                this.platforms = [];
+                this.coins = [];
+                this.score = 0;
+                this.gameTime = 0;
+                this.scrollSpeed = GAME_CONFIG.INITIAL_SCROLL_SPEED;
+                this.platformSpawnTimer = 0;
+                this.isRunning = false;
+                this.isGameOver = false;
+                this.scoreTimer = 0;
+                
+                // 生成初始平台
+                this.generateInitialPlatforms();
+            }
+
+            generateInitialPlatforms() {
+                const gameWidth = this.width;
+                const gameHeight = this.height;
+                
+                // 起始平台（玩家脚下）
+                this.platforms.push({
+                    x: gameWidth / 2 - 60,
+                    y: gameHeight - 60,
+                    width: 120,
+                    height: GAME_CONFIG.PLATFORM_HEIGHT,
+                    type: PLATFORM_TYPES.NORMAL
+                });
+                
+                // 生成一些初始平台
+                for (let i = 0; i < 6; i++) {
+                    this.spawnPlatform(gameHeight - 150 - i * 100);
+                }
+            }
+
+            spawnPlatform(y = -GAME_CONFIG.PLATFORM_HEIGHT) {
+                const width = GAME_CONFIG.PLATFORM_MIN_WIDTH + 
+                    Math.random() * (GAME_CONFIG.PLATFORM_MAX_WIDTH - GAME_CONFIG.PLATFORM_MIN_WIDTH);
+                const x = Math.random() * (this.width - width);
+                
+                // 根据难度决定平台类型
+                let type = PLATFORM_TYPES.NORMAL;
+                const rand = Math.random();
+                const dangerChance = Math.min(0.25, 0.05 + this.gameTime * 0.001);
+                const superChance = 0.1;
+                
+                if (rand < dangerChance) {
+                    type = PLATFORM_TYPES.DANGER;
+                } else if (rand < dangerChance + superChance) {
+                    type = PLATFORM_TYPES.SUPER;
+                }
+                
+                this.platforms.push({
+                    x, y, width,
+                    height: GAME_CONFIG.PLATFORM_HEIGHT,
+                    type
+                });
+                
+                // 随机生成金币
+                if (Math.random() < 0.3 && type !== PLATFORM_TYPES.DANGER) {
+                    this.coins.push({
+                        x: x + width / 2,
+                        y: y - 30,
+                        radius: GAME_CONFIG.COIN_RADIUS,
+                        collected: false,
+                        bobOffset: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            setupInputHandlers() {
+                // 键盘控制
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                        this.keys.left = true;
+                    }
+                    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                        this.keys.right = true;
+                    }
+                });
+                
+                document.addEventListener('keyup', (e) => {
+                    if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                        this.keys.left = false;
+                    }
+                    if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                        this.keys.right = false;
+                    }
+                });
+
+                // 触摸/点击控制
+                const leftBtn = document.getElementById('leftBtn');
+                const rightBtn = document.getElementById('rightBtn');
+                
+                // 移动端按钮
+                leftBtn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.touchLeft = true;
+                });
+                leftBtn.addEventListener('touchend', () => this.touchLeft = false);
+                
+                rightBtn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.touchRight = true;
+                });
+                rightBtn.addEventListener('touchend', () => this.touchRight = false);
+
+                // 画布触摸控制（点击左右半边）
+                canvas.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    const touch = e.touches[0];
+                    const rect = canvas.getBoundingClientRect();
+                    const x = touch.clientX - rect.left;
+                    
+                    if (x < rect.width / 2) {
+                        this.touchLeft = true;
+                    } else {
+                        this.touchRight = true;
+                    }
+                });
+                
+                canvas.addEventListener('touchend', () => {
+                    this.touchLeft = false;
+                    this.touchRight = false;
+                });
+            }
+
+            start() {
+                this.reset();
+                document.getElementById('startScreen').classList.add('hidden');
+                document.getElementById('gameOverScreen').classList.add('hidden');
+                document.getElementById('scoreUI').classList.remove('hidden');
+                document.getElementById('mobileControls').classList.remove('hidden');
+                
+                this.isRunning = true;
+                this.isGameOver = false;
+                this.lastTime = performance.now();
+                
+                CrazyGamesSDK.gameplayStart();
+                this.gameLoop();
+            }
+
+            gameLoop(currentTime = performance.now()) {
+                if (!this.isRunning) return;
+                
+                this.deltaTime = Math.min((currentTime - this.lastTime) / 16.67, 2);
+                this.lastTime = currentTime;
+                
+                this.update();
+                this.render();
+                
+                requestAnimationFrame((t) => this.gameLoop(t));
+            }
+
+            update() {
+                if (this.isGameOver) return;
+                
+                this.gameTime += this.deltaTime;
+                
+                // 更新难度（滚动速度）
+                this.scrollSpeed = Math.min(
+                    GAME_CONFIG.MAX_SCROLL_SPEED,
+                    GAME_CONFIG.INITIAL_SCROLL_SPEED + this.gameTime * GAME_CONFIG.SPEED_INCREASE_RATE
+                );
+                
+                // 移动控制
+                const moveLeft = this.keys.left || this.touchLeft;
+                const moveRight = this.keys.right || this.touchRight;
+                
+                if (moveLeft) {
+                    this.ball.vx = -GAME_CONFIG.MOVE_SPEED;
+                } else if (moveRight) {
+                    this.ball.vx = GAME_CONFIG.MOVE_SPEED;
+                } else {
+                    this.ball.vx *= 0.85; // 摩擦力
+                }
+                
+                // 重力
+                this.ball.vy += GAME_CONFIG.GRAVITY * this.deltaTime;
+                
+                // 更新位置
+                this.ball.x += this.ball.vx * this.deltaTime;
+                this.ball.y += this.ball.vy * this.deltaTime;
+                
+                // 边界检测（左右）
+                if (this.ball.x - this.ball.radius < 0) {
+                    this.ball.x = this.ball.radius;
+                    this.ball.vx = 0;
+                }
+                if (this.ball.x + this.ball.radius > this.width) {
+                    this.ball.x = this.width - this.ball.radius;
+                    this.ball.vx = 0;
+                }
+                
+                // 平台上升
+                this.platforms.forEach(platform => {
+                    platform.y -= this.scrollSpeed * this.deltaTime;
+                });
+                
+                // 金币上升
+                this.coins.forEach(coin => {
+                    coin.y -= this.scrollSpeed * this.deltaTime;
+                });
+                
+                // 生成新平台
+                this.platformSpawnTimer += this.scrollSpeed * this.deltaTime;
+                if (this.platformSpawnTimer >= GAME_CONFIG.PLATFORM_SPAWN_INTERVAL) {
+                    this.platformSpawnTimer = 0;
+                    this.spawnPlatform(this.height + GAME_CONFIG.PLATFORM_HEIGHT);
+                }
+                
+                // 清理离开屏幕的平台和金币
+                this.platforms = this.platforms.filter(p => p.y < this.height + 50);
+                this.coins = this.coins.filter(c => c.y < this.height + 50 && !c.collected);
+                
+                // 碰撞检测
+                this.checkCollisions();
+                
+                // 计分（每秒+1）
+                this.scoreTimer += this.deltaTime;
+                if (this.scoreTimer >= 60) { // 60帧 = 1秒
+                    this.scoreTimer = 0;
+                    this.score += 1;
+                }
+                
+                // 更新分数显示
+                document.getElementById('currentScore').textContent = this.score;
+                
+                // 检测死亡条件
+                // 落出屏幕底部
+                if (this.ball.y - this.ball.radius > this.height) {
+                    this.gameOver();
+                }
+                // 碰到顶部尖刺
+                if (this.ball.y - this.ball.radius < GAME_CONFIG.SPIKE_HEIGHT) {
+                    this.gameOver();
+                }
+            }
+
+            checkCollisions() {
+                const ball = this.ball;
+                
+                // 平台碰撞
+                for (const platform of this.platforms) {
+                    // 只在下落时检测碰撞
+                    if (ball.vy > 0) {
+                        const ballBottom = ball.y + ball.radius;
+                        const ballNextBottom = ballBottom + ball.vy;
+                        
+                        if (ball.x > platform.x - ball.radius && 
+                            ball.x < platform.x + platform.width + ball.radius &&
+                            ballBottom <= platform.y &&
+                            ballNextBottom >= platform.y) {
+                            
+                            // 检测平台类型
+                            if (platform.type === PLATFORM_TYPES.DANGER) {
+                                this.gameOver();
+                                return;
+                            }
+                            
+                            // 弹跳
+                            ball.y = platform.y - ball.radius;
+                            if (platform.type === PLATFORM_TYPES.SUPER) {
+                                ball.vy = GAME_CONFIG.SUPER_BOUNCE_FORCE;
+                            } else {
+                                ball.vy = GAME_CONFIG.BOUNCE_FORCE;
+                            }
+                        }
+                    }
+                }
+                
+                // 金币碰撞
+                for (const coin of this.coins) {
+                    if (coin.collected) continue;
+                    
+                    const dx = ball.x - coin.x;
+                    const dy = ball.y - coin.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < ball.radius + coin.radius) {
+                        coin.collected = true;
+                        this.score += GAME_CONFIG.COIN_SCORE;
+                    }
+                }
+            }
+
+            gameOver() {
+                this.isGameOver = true;
+                this.isRunning = false;
+                
+                CrazyGamesSDK.gameplayStop();
+                
+                // 更新最高分
+                if (this.score > this.highScore) {
+                    this.highScore = this.score;
+                    localStorage.setItem('bounceRushHighScore', this.highScore);
+                }
+                
+                CrazyGamesSDK.submitScore(this.score);
+                
+                // 显示结束界面
+                document.getElementById('finalScore').textContent = this.score;
+                document.getElementById('finalHighScore').textContent = this.highScore;
+                document.getElementById('scoreUI').classList.add('hidden');
+                document.getElementById('mobileControls').classList.add('hidden');
+                document.getElementById('gameOverScreen').classList.remove('hidden');
+                
+                this.updateHighScoreDisplay();
+            }
+
+            updateHighScoreDisplay() {
+                document.getElementById('highScoreDisplay').textContent = this.highScore;
+            }
+
+            render() {
+                const gameWidth = this.width;
+                const gameHeight = this.height;
+                
+                // 清空画布
+                ctx.fillStyle = '#1a1a2e';
+                ctx.fillRect(0, 0, gameWidth, gameHeight);
+                
+                // 绘制背景网格
+                ctx.strokeStyle = 'rgba(0, 217, 255, 0.1)';
+                ctx.lineWidth = 1;
+                const gridSize = 40;
+                for (let x = 0; x < gameWidth; x += gridSize) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, gameHeight);
+                    ctx.stroke();
+                }
+                for (let y = 0; y < gameHeight; y += gridSize) {
+                    ctx.beginPath();
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(gameWidth, y);
+                    ctx.stroke();
+                }
+                
+                // 绘制顶部尖刺
+                this.renderSpikes();
+                
+                // 绘制平台
+                this.platforms.forEach(platform => {
+                    this.renderPlatform(platform);
+                });
+                
+                // 绘制金币
+                this.coins.forEach(coin => {
+                    if (!coin.collected) {
+                        this.renderCoin(coin);
+                    }
+                });
+                
+                // 绘制小球
+                this.renderBall();
+            }
+
+            renderSpikes() {
+                const spikeWidth = 20;
+                const spikeHeight = GAME_CONFIG.SPIKE_HEIGHT;
+                
+                ctx.fillStyle = '#ff4757';
+                ctx.beginPath();
+                for (let x = 0; x < this.width; x += spikeWidth) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x + spikeWidth / 2, spikeHeight);
+                    ctx.lineTo(x + spikeWidth, 0);
+                }
+                ctx.closePath();
+                ctx.fill();
+                
+                // 尖刺阴影
+                ctx.fillStyle = 'rgba(255, 71, 87, 0.3)';
+                ctx.fillRect(0, spikeHeight, this.width, 5);
+            }
+
+            renderPlatform(platform) {
+                const { x, y, width, height, type } = platform;
+                
+                // 平台主体
+                ctx.fillStyle = type.color;
+                ctx.beginPath();
+                ctx.roundRect(x, y, width, height, 5);
+                ctx.fill();
+                
+                // 高光效果
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.beginPath();
+                ctx.roundRect(x + 2, y + 2, width - 4, height / 2 - 2, 3);
+                ctx.fill();
+                
+                // 危险平台闪烁效果
+                if (type === PLATFORM_TYPES.DANGER) {
+                    const flash = Math.sin(this.gameTime * 0.2) * 0.3 + 0.7;
+                    ctx.fillStyle = `rgba(255, 71, 87, ${flash})`;
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, width, height, 5);
+                    ctx.fill();
+                }
+                
+                // 弹力平台发光效果
+                if (type === PLATFORM_TYPES.SUPER) {
+                    ctx.shadowColor = '#ffd700';
+                    ctx.shadowBlur = 15;
+                    ctx.fillStyle = type.color;
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, width, height, 5);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+            }
+
+            renderCoin(coin) {
+                const bobY = Math.sin(this.gameTime * 0.1 + coin.bobOffset) * 3;
+                const x = coin.x;
+                const y = coin.y + bobY;
+                
+                // 金币光晕
+                ctx.shadowColor = '#ffd700';
+                ctx.shadowBlur = 10;
+                
+                // 金币主体
+                ctx.fillStyle = '#ffd700';
+                ctx.beginPath();
+                ctx.arc(x, y, coin.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 金币内圈
+                ctx.fillStyle = '#ffeb3b';
+                ctx.beginPath();
+                ctx.arc(x, y, coin.radius * 0.6, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 金币符号
+                ctx.fillStyle = '#ffd700';
+                ctx.font = `bold ${coin.radius}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('$', x, y);
+                
+                ctx.shadowBlur = 0;
+            }
+
+            renderBall() {
+                const { x, y, radius } = this.ball;
+                
+                // 球体阴影
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                ctx.beginPath();
+                ctx.ellipse(x + 3, y + radius + 5, radius * 0.8, radius * 0.3, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 球体光晕
+                ctx.shadowColor = GAME_CONFIG.BALL_COLOR;
+                ctx.shadowBlur = 20;
+                
+                // 球体主体
+                const gradient = ctx.createRadialGradient(
+                    x - radius * 0.3, y - radius * 0.3, 0,
+                    x, y, radius
+                );
+                gradient.addColorStop(0, '#ffffff');
+                gradient.addColorStop(0.3, GAME_CONFIG.BALL_COLOR);
+                gradient.addColorStop(1, '#0066aa');
+                
+                ctx.fillStyle = gradient;
+                ctx.beginPath();
+                ctx.arc(x, y, radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // 高光
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';
+                ctx.beginPath();
+                ctx.arc(x - radius * 0.3, y - radius * 0.3, radius * 0.3, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        // 初始化游戏
+        const game = new Game();
+        
+        // 初始渲染
+        game.render();
+    </script>
+</body>
+</html>
